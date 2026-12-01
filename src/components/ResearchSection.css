@@ -6,7 +6,8 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 2.25rem;
+  /* The same space as either side of the hairline between entries */
+  gap: 1.75rem;
   max-width: 100%;
 }
 
@@ -27,6 +28,11 @@
 
 .research-statement p + p {
   margin-top: 0.8rem;
+}
+
+/* The page-wide paragraph margin (index.css, !important) would add to the gap below */
+.research-statement p:last-child {
+  margin-bottom: 0 !important;
 }
 
 .research-statement strong {
