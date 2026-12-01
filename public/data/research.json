@@ -15,7 +15,7 @@
       "status": "preprint",
       "venue": null,
       "highlight": null,
-      "tldr": "Reads what a robot actually did from its own video and self-calibrates it online, lifting success **from 0 to 38 of 40** tasks.",
+      "tldr": "Reads what a robot actually did from its own video and self-calibrates it online with no training, lifting LIBERO success **from 25% to 89%**.",
       "media": {
         "video": "/videos/research/retrowam-loop-dark.mp4",
         "poster": "/images/research/retrowam-poster-dark.jpg",
