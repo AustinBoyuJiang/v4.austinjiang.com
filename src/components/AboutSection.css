@@ -10,11 +10,12 @@
   margin-top: 0;
 }
 
-/* "Hi!" greeting */
+/* "Hi!" greeting, in the same mono as the name in the sidebar */
 .about-content h3 {
   margin: 0 0 0.7rem;
-  font-size: 1.75rem;
-  font-weight: 600;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.6rem;
+  font-weight: 500;
   line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -30,13 +31,13 @@
   text-wrap: pretty;
 }
 
-/* First sentence after the greeting reads as a lead */
+/* First sentence after the greeting reads as a lead: only a touch larger than the
+   body, set apart mostly by being brighter */
 .about-content h3 + p,
 .about-content h3 + p:not([style*="margin-top"]) {
-  margin-bottom: 1.15rem !important;
-  font-size: 1.12rem;
-  line-height: 1.6 !important;
-  letter-spacing: -0.012em;
+  margin-bottom: 1rem !important;
+  font-size: 1.02rem;
+  line-height: 1.7 !important;
   color: var(--text-primary);
 }
 
@@ -63,12 +64,12 @@
 
 @media (max-width: 768px) {
   .about-content h3 {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
   }
 
   .about-content h3 + p,
   .about-content h3 + p:not([style*="margin-top"]) {
-    font-size: 1.02rem;
+    font-size: 0.97rem;
   }
 
   .about-content p,

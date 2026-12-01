@@ -1,24 +1,26 @@
 // Theme utility functions
-export const applyTheme = (colors) => {
-  if (!colors) return
 
-  const root = document.documentElement
-  
-  // Apply CSS custom properties
-  // Legacy variables for backward compatibility
-  root.style.setProperty('--primary-blue', colors.primary)
-  root.style.setProperty('--accent-blue', colors.accent)
-  
-  // New theme variables
-  root.style.setProperty('--primary-color', colors.primary)
-  root.style.setProperty('--accent-color', colors.accent)
-  root.style.setProperty('--background-color', colors.background)
-  root.style.setProperty('--surface-color', colors.surface)
-  root.style.setProperty('--text-primary', colors.text.primary)
-  root.style.setProperty('--text-secondary', colors.text.secondary)
-  root.style.setProperty('--text-muted', colors.text.muted)
-  root.style.setProperty('--border-color', colors.border)
-  
+// The CSS custom properties for a theme's colours. The build also writes these
+// onto the pre-rendered <html>, so the page is in its theme before any script runs.
+export const getThemeVariables = (colors) => {
+  if (!colors) return {}
+
+  const vars = {
+    // Legacy variables for backward compatibility
+    '--primary-blue': colors.primary,
+    '--accent-blue': colors.accent,
+
+    // New theme variables
+    '--primary-color': colors.primary,
+    '--accent-color': colors.accent,
+    '--background-color': colors.background,
+    '--surface-color': colors.surface,
+    '--text-primary': colors.text.primary,
+    '--text-secondary': colors.text.secondary,
+    '--text-muted': colors.text.muted,
+    '--border-color': colors.border
+  }
+
   // Calculate derived colors
   const primaryColor = colors.primary
   const shadowOpacity = colors.background === '#ffffff' ? '0.1' : '0.3'
@@ -36,13 +38,22 @@ export const applyTheme = (colors) => {
   
   const primaryRgb = hexToRgb(primaryColor)
   if (primaryRgb) {
-    root.style.setProperty('--shadow-color', `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, ${shadowOpacity})`)
-    root.style.setProperty('--accent-bg-color', `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, ${accentBgOpacity})`)
+    vars['--shadow-color'] = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, ${shadowOpacity})`
+    vars['--accent-bg-color'] = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, ${accentBgOpacity})`
   } else {
     // Fallback for non-hex colors
-    root.style.setProperty('--shadow-color', `rgba(0, 0, 0, ${shadowOpacity})`)
-    root.style.setProperty('--accent-bg-color', `rgba(135, 206, 235, ${accentBgOpacity})`)
+    vars['--shadow-color'] = `rgba(0, 0, 0, ${shadowOpacity})`
+    vars['--accent-bg-color'] = `rgba(135, 206, 235, ${accentBgOpacity})`
   }
+
+  return vars
+}
+
+export const applyTheme = (colors) => {
+  const root = document.documentElement
+  Object.entries(getThemeVariables(colors)).forEach(([name, value]) => {
+    root.style.setProperty(name, value)
+  })
 }
 
 export const getCurrentTheme = (settings) => {

@@ -38,10 +38,19 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
     
-    <!-- Preload Critical Resources -->
-    <link rel="preload" href="/data/profile.json" as="fetch" type="application/json" crossorigin>
+    <!-- Without JavaScript the desktop intro never ends; show the profile as a
+         full-screen header with the content below it instead -->
+    <noscript>
+      <style>
+        @media (min-width: 1025px) {
+          html body .layout.initial-load { flex-direction: column; }
+          html body .layout.initial-load .sidebar.fullscreen { position: relative !important; }
+          html body .layout.initial-load .main-content.hidden { display: block !important; margin-left: 0; }
+        }
+      </style>
+    </noscript>
     
     <!-- Structured Data -->
     <script type="application/ld+json">

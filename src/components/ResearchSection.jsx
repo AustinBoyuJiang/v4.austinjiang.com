@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useMediaQuery } from '../hooks/useClient'
 import './ResearchSection.css'
 
 const STATUS_LABELS = {
@@ -28,10 +29,6 @@ const LINE_PX = 32
 const FLING_FRICTION = 0.998
 const FLING_MIN_SPEED = 0.02
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
 // Inline markup for short copy: **bold** and [label](url).
 const renderInline = (text) =>
   text.split(/(\*\*.+?\*\*|\[[^\]]+\]\([^)]+\))/g).map((part, i) => {
@@ -53,7 +50,8 @@ const renderInline = (text) =>
 const EntryMedia = ({ entry, href }) => {
   const { media = {}, title } = entry
   const videoRef = useRef(null)
-  const [reduceMotion] = useState(prefersReducedMotion)
+  // The built page has the video; with reduced motion it becomes the still poster on hydrating
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const showVideo = Boolean(media.video) && !reduceMotion
 
   useEffect(() => {
@@ -263,7 +261,9 @@ const flingPage = (scroller, velocity) => {
 
 const useScrollWindow = (count) => {
   const listRef = useRef(null)
-  const [scrollable, setScrollable] = useState(false)
+  // Known from the count alone, so the built page is already a window (36rem tall
+  // until measured, see ResearchSection.css) and hydrating doesn't reflow the page
+  const [scrollable, setScrollable] = useState(count > WINDOW_ENTRIES)
   const [edges, setEdges] = useState({ atStart: true, atEnd: false })
 
   const updateEdges = useCallback(() => {

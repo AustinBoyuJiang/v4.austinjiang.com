@@ -1,7 +1,8 @@
 import { useEffect, useState, memo, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './PostPage.css'
-import { useData } from '../hooks/useData'
+import { useData, getPrerenderedMarkdown } from '../hooks/useData'
+import { useIsClient } from '../hooks/useClient'
 import { applyTheme, getCurrentTheme } from '../utils/theme'
 import 'katex/dist/katex.min.css'
 import Masonry from './Masonry'
@@ -89,8 +90,12 @@ const BackButton = memo(({ onBack }) => {
 
 const PostPage = ({ post, onBack }) => {
     const { settings } = useData()
-    const [content, setContent] = useState('')
-    const [loading, setLoading] = useState(true)
+    // A built post page comes with its text already rendered
+    const [prerendered] = useState(() => getPrerenderedMarkdown(post?.markdownFile))
+    const [content, setContent] = useState(prerendered ?? '')
+    const [loading, setLoading] = useState(prerendered == null)
+    // The WebGL header effect only ever starts in the browser
+    const isClient = useIsClient()
 
 
     // Apply theme when settings are loaded
@@ -124,10 +129,10 @@ const PostPage = ({ post, onBack }) => {
             }
         }
 
-        if (post) {
+        if (post && prerendered == null) {
             loadContent()
         }
-    }, [post])
+    }, [post, prerendered])
 
     // 渲染Masonry组件
     useEffect(() => {
@@ -200,7 +205,7 @@ const PostPage = ({ post, onBack }) => {
                             {/* PixelBlast Background for Header */}
                             <div className="posts-header-background">
                                 {/* Without WebGL (or if it fails to start) the header just stays plain */}
-                                {supportsWebGL() && (
+                                {isClient && supportsWebGL() && (
                                 <EffectBoundary>
                                 <Suspense fallback={null}>
                                 <PixelBlast
@@ -269,6 +274,7 @@ const PostPage = ({ post, onBack }) => {
                         </header>
                         <div
                             className="posts-post-content"
+                            data-markdown={post.markdownFile}
                             dangerouslySetInnerHTML={{ __html: content }}
                         />
                     </article>

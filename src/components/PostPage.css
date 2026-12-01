@@ -156,7 +156,7 @@
   margin-bottom: 1.5rem;
   line-height: 1.2;
   letter-spacing: -0.01em;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-family: inherit;
 }
 
 .posts-post-subtitle {
@@ -165,7 +165,7 @@
   color: var(--text-secondary);
   margin-bottom: 2rem;
   line-height: 1.4;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-family: inherit;
 }
 
 .posts-post-meta {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getPrerenderedMarkdown } from '../hooks/useData'
 import 'katex/dist/katex.min.css'
 import './PostPage.css'
 import './AboutSection.css'
@@ -6,11 +7,14 @@ import './AboutSection.css'
 const MARKDOWN_FILE = '/posts/about/about.md'
 
 const AboutSection = () => {
-  const [content, setContent] = useState('')
-  const [loading, setLoading] = useState(true)
+  // Built pages come with the text already rendered; the dev server loads it here
+  const [prerendered] = useState(() => getPrerenderedMarkdown(MARKDOWN_FILE))
+  const [content, setContent] = useState(prerendered ?? '')
+  const [loading, setLoading] = useState(prerendered == null)
   const [error, setError] = useState(null)
 
   useEffect(() => {
+    if (prerendered != null) return
     const controller = new AbortController()
 
     const loadContent = async () => {
@@ -38,7 +42,7 @@ const AboutSection = () => {
 
     loadContent()
     return () => controller.abort()
-  }, [])
+  }, [prerendered])
 
   return (
     <section id="about" className="section about-section">
@@ -47,6 +51,7 @@ const AboutSection = () => {
       {!loading && !error && (
         <div
           className="posts-post-content about-content"
+          data-markdown={MARKDOWN_FILE}
           dangerouslySetInnerHTML={{ __html: content }}
         />
       )}

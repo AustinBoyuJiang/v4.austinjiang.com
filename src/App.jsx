@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense, Fragment } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react'
 import './App.css'
 import PostsSection from './components/PostsSection'
 import AboutSection from './components/AboutSection'
@@ -9,6 +9,7 @@ import ContactSection from './components/ContactSection'
 import ProfileBackground from './components/ProfileBackground'
 import Footer from './components/Footer'
 import { useData } from './hooks/useData'
+import { useIsClient } from './hooks/useClient'
 import { applyTheme, getSortedSections, getCurrentTheme } from './utils/theme'
 
 // Post pages pull in gsap, three.js and KaTeX; load them only when a post is opened
@@ -24,28 +25,54 @@ const getPostIdFromPath = (path) => {
   return prefix ? decodeURIComponent(path.slice(prefix.length).replace(/\/$/, '')) : null
 }
 
+// The markdown post a path opens, or null for the home page
+const findPathPost = (path, posts) => {
+  const postId = getPostIdFromPath(path)
+  const post = postId && posts?.find(p => p.id === postId)
+  return post && (post.type === 'markdown' || !post.type) ? post : null
+}
+
 // Default sidebar width scales with the screen: 580px at 1440px and wider,
-// about 460px on a 1280px laptop, never below 380px, so the content column keeps its width
+// about 460px on a 1280px laptop, never below 380px, so the content column keeps its width.
+// The build has no screen, but the width isn't used until the intro ends.
 const getDefaultSidebarWidth = () =>
-  Math.round(Math.min(580, Math.max(380, window.innerWidth * 0.75 - 500)))
+  typeof window === 'undefined'
+    ? 580
+    : Math.round(Math.min(580, Math.max(380, window.innerWidth * 0.75 - 500)))
 
-function App() {
+// `path` is the page to open on: the one being built, or, when hydrating, the one
+// the HTML was built for. The URL may differ; an effect below catches up with it.
+function App({ path = '/' }) {
+  const { profile, projects, research, posts, anime, settings, loading } = useData()
 
-  const [currentPage, setCurrentPage] = useState('home')
-  const [selectedPostPage, setSelectedPostPage] = useState(null)
+  const [currentPage, setCurrentPage] = useState(() => (findPathPost(path, posts) ? 'post' : 'home'))
+  const [selectedPostPage, setSelectedPostPage] = useState(() => findPathPost(path, posts))
+  // The post the page opened on, which the URL routing below needn't open again
+  const openedPostId = useRef(selectedPostPage?.id)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [isHintFadingOut, setIsHintFadingOut] = useState(false)
-  const [activeSection, setActiveSection] = useState('')
+  const [activeSection, setActiveSection] = useState(() => getSortedSections(settings?.sections)[0]?.id ?? '')
   const [sidebarWidth, setSidebarWidth] = useState(getDefaultSidebarWidth)
   // Once the visitor drags the sidebar, keep their width instead of the screen-based default
   const userResizedSidebar = useRef(false)
   const [isResizing, setIsResizing] = useState(false)
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024)
+  // Pages are built for a wide screen. A narrow one switches to its layout right
+  // after hydrating, before the next paint, and CSS has already laid it out as such.
+  const [isMobile, setIsMobile] = useState(false)
   // Collapsing only applies to the desktop sidebar; narrow screens always use the header layout
   const sidebarCollapsed = isSidebarCollapsed && !isMobile
-  const { profile, projects, research, posts, anime, settings, loading } = useData()
+  const isClient = useIsClient()
+
+  const navigateToHome = useCallback((pushState = true) => {
+    setCurrentPage('home')
+    setSelectedPostPage(null)
+    if (pushState) {
+      window.history.pushState(null, '', '/')
+    }
+    window.scrollTo(0, 0)
+  }, [])
 
   // Apply theme when settings are loaded
   useEffect(() => {
@@ -71,7 +98,8 @@ function App() {
     }
   }, [settings, activeSection])
 
-  // Handle URL routing for posts
+  // Handle URL routing for posts. A built post page already shows its post; the
+  // dev server, and URLs served the home page's HTML, open on home and switch here.
   useEffect(() => {
     const postId = getPostIdFromPath(window.location.pathname)
     if (postId && posts && posts.length > 0) {
@@ -79,7 +107,7 @@ function App() {
       if (post && (post.type === 'markdown' || !post.type)) {
         // 只有markdown类型的文章才进行内部路由
         // Replace rather than push, so an old /posts/ URL becomes /writing/ without a dead history entry
-        navigateToPostPage(post, { replace: true })
+        if (post.id !== openedPostId.current) navigateToPostPage(post, { replace: true })
       } else if (post && post.type === 'external') {
         // 外部链接重定向到外部URL
         window.location.href = post.externalUrl
@@ -89,7 +117,7 @@ function App() {
         navigateToHome(true)
       }
     }
-  }, [posts])
+  }, [posts, navigateToHome])
 
   // Initial load animation - show full screen profile until clicked (desktop only)
   const handleInitialClick = () => {
@@ -168,13 +196,14 @@ function App() {
     }
   }, [currentPage, settings])
 
-  // Track screen size changes
-  useEffect(() => {
+  // Track screen size, starting before the first paint after hydrating
+  useLayoutEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth <= 1024)
       if (!userResizedSidebar.current) setSidebarWidth(getDefaultSidebarWidth())
     }
 
+    handleResize()
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
   }, [])
@@ -249,7 +278,7 @@ function App() {
 
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [posts])
+  }, [posts, navigateToHome])
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -351,15 +380,6 @@ function App() {
     // 外部链接在PostsSection组件中直接处理
   }
 
-  const navigateToHome = (pushState = true) => {
-    setCurrentPage('home')
-    setSelectedPostPage(null)
-    if (pushState) {
-      window.history.pushState(null, '', '/')
-    }
-    window.scrollTo(0, 0)
-  }
-
   // Update document title based on current page
   useEffect(() => {
     if (currentPage === 'post' && selectedPostPage) {
@@ -397,13 +417,20 @@ function App() {
     }
   }
 
+  // The post page stays the same element while its post does. A built post page
+  // hydrates once its code has loaded; if App re-rendered it before then (the
+  // intro timer does), React would drop the built HTML and flash the fallback.
+  const postPage = useMemo(() => selectedPostPage && (
+    <Suspense fallback={<div className="loading">Loading…</div>}>
+      <PostPage key={selectedPostPage.id} post={selectedPostPage} onBack={navigateToHome} />
+    </Suspense>
+  ), [selectedPostPage, navigateToHome])
+
   // Render post page
   if (currentPage === 'post' && selectedPostPage) {
     return (
       <>
-        <Suspense fallback={<div className="loading">Loading…</div>}>
-          <PostPage post={selectedPostPage} onBack={navigateToHome} />
-        </Suspense>
+        {postPage}
         <Footer />
       </>
     )
@@ -427,8 +454,9 @@ function App() {
           }
         >
           {/* Profile Background Layer */}
-          {/* The WebGL starfield is desktop-only; phones get a plain compact header */}
-          {!isMobile && <ProfileBackground />}
+          {/* The WebGL starfield is desktop-only; phones get a plain compact header.
+              It starts once the page is live in a browser, never in the built HTML. */}
+          {isClient && !isMobile && <ProfileBackground />}
           
           {/* Sidebar Toggle Button */}
           {!isInitialLoad && (
@@ -462,15 +490,12 @@ function App() {
                   </div>
                   <h1 className="name">{profile.personal.name}</h1>
                   <p className="title">{profile.personal.title}</p>
-                  <p className="description">
-                    {/* Keep each " | "-separated credential on one line; wrap only between them */}
-                    {profile.personal.description.split(' | ').map((part, i, parts) => (
-                      <Fragment key={part}>
-                        <span className="description-part">{part}{i < parts.length - 1 && ' |'}</span>
-                        {i < parts.length - 1 && ' '}
-                      </Fragment>
+                  <ul className="description">
+                    {/* One line per credential (they're " | "-separated in profile.json) */}
+                    {profile.personal.description.split(' | ').map(part => (
+                      <li key={part} className="description-part">{part}</li>
                     ))}
-                  </p>
+                  </ul>
                   <div className="social-links">
                     {profile.personal.socialLinks?.map(link => (
                       <a

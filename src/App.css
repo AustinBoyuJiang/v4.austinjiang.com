@@ -161,7 +161,7 @@
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  margin: 0 auto 2rem;
+  margin: 0 auto 1.6rem;
   background: linear-gradient(135deg, var(--primary-blue), var(--accent-blue));
   display: flex;
   align-items: center;
@@ -182,40 +182,70 @@
   border-radius: 50%;
 }
 
+/* Spacing in groups: avatar | name and role | divider and credentials | links.
+   Tight inside a group, the same larger gap between groups. */
 .name {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.55rem;
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
+/* The role in small, spaced capitals */
 .title {
-  font-size: 1.2rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--primary-blue);
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.6rem;
   font-weight: 500;
 }
 
 .description {
-  margin: 0 auto;
-  font-size: 1rem;
-  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 auto 1.25rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
   color: var(--text-secondary);
-  margin-bottom: 2rem;
   max-width: 400px;
   transition: max-width 0.8s ease;
 }
 
+/* A short hairline between the role and the credentials */
+.description::before {
+  content: '';
+  width: 32px;
+  height: 1px;
+  margin-bottom: 1rem;
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+}
+
 .description-part {
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .social-links {
   display: flex;
   justify-content: center;
   gap: 0;
-  margin-top: 1rem;
+  margin-top: 0;
   flex-wrap: nowrap;
+}
+
+/* On desktop the globe fills the bottom of the panel, so the profile sits a little
+   above the middle, centred in the open sky over it */
+@media (min-width: 1025px) {
+  .profile-section {
+    padding-bottom: 16vh;
+  }
 }
 
 .social-link {
@@ -475,15 +505,17 @@
   background: color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
+/* Section titles share the mono used for the name and the greeting */
 .section-title {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
   margin: 0;
-  font-size: 1.3rem;
-  font-weight: 600;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.2rem;
+  font-weight: 500;
   line-height: 1.2;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
   transition: color 0.2s ease;
 }
@@ -846,7 +878,7 @@
   }
 
   .section-title {
-    font-size: 1.18rem;
+    font-size: 1.1rem;
     word-break: break-word;
   }
 }
@@ -866,7 +898,7 @@
 
 @media (max-width: 480px) {
   .section-title {
-    font-size: 1.1rem;
+    font-size: 1.04rem;
   }
 
   .social-links {
@@ -972,19 +1004,26 @@
   .layout .profile-section .title {
     grid-area: title;
     align-self: start;
-    margin: 0.2rem 0 0 !important;
-    font-size: 0.92rem;
+    margin: 0.35rem 0 0 !important;
+    font-size: 0.66rem;
     text-align: left !important;
   }
 
   .layout .profile-section .description {
     grid-area: bio;
+    align-items: flex-start;
+    gap: 0.2rem;
     max-width: none !important;
     margin: 1rem 0 0 !important;
     padding: 0 !important;
     font-size: 0.84rem;
-    line-height: 1.6;
+    line-height: 1.5;
     text-align: left !important;
+  }
+
+  /* The compact phone header has no room for the divider */
+  .layout .profile-section .description::before {
+    display: none;
   }
 
   .layout .profile-section .social-links {
