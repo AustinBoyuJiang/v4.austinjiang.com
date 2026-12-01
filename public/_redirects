@@ -1,2 +1,5 @@
 /posts/:id    /writing/:id    308
-/*    /index.html   200
+
+# No catch-all rewrite to /index.html here: Cloudflare Pages already serves index.html
+# for unmatched paths when there is no top-level 404.html. A catch-all rule would also
+# catch missing files under /assets/, which must get assets/404.html (status 404) instead.
