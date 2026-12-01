@@ -449,32 +449,37 @@
 }
 
 .toc-label {
+  /* A light tag rather than a box: small mono capitals on a faint backing */
   position: absolute;
-  right: 1.5rem;
-  background-color: var(--background-color);
-  color: var(--text-primary);
-  padding: 0.5rem 0.8rem;
-  border-radius: 6px;
-  font-size: 0.85rem;
+  right: 1.4rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--background-color) 78%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--text-secondary);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
   font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   white-space: nowrap;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(10px);
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--primary-blue);
+  transform: translateX(6px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+  pointer-events: none;
 }
 
 .toc-item:hover .toc-label {
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
+  color: var(--text-primary);
 }
 
 .toc-item.active .toc-label {
   color: var(--primary-blue);
-  border-color: var(--primary-blue);
 }
 
 /* Hide TOC on mobile and tablet */
