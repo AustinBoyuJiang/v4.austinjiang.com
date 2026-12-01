@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { LAND_WIDTH, LAND_HEIGHT, LAND_BITS } from '../assets/earth-land'
-import { TAU, TONES, buildPalette, drawCells, rampChar, readAccent, smoothstep, starAt } from './asciiShared'
+import { TAU, TONES, buildPalette, drawCells, mixHex, rampChar, readAccent, smoothstep, starAt } from './asciiShared'
 import { GOOSE_COLORS, GOOSE_STRIDE, gooseCell, goosePose } from './asciiGoose'
 import './AsciiGlobe.css'
 
@@ -39,6 +39,15 @@ const HONK_TIME = 1.1
 // A goose facing left is drawn mirrored, and so are these characters
 const MIRROR = { '/': '\\', '\\': '/', '>': '<', '<': '>' }
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+// Land in shade and in the mid-tones is a muted blue-green, leaned a little toward
+// the theme's accent so it sits with the blues; sunlit land stays near white.
+// [in shade, mid-tone]
+const LAND_GREENS = ['#3f8a6f', '#62b08e']
+const LAND_TOWARD_ACCENT = 0.2
+// Where the land greens and then the geese's colours sit in the palette, after the blues
+const LAND_SHADE = TONES
+const LAND_MID = TONES + 1
+const GOOSE_TONE = TONES + 2
 // Sunlight from the upper right, slightly in front
 const LIGHT = (() => {
   const v = [0.55, 0.45, 0.7]
@@ -125,7 +134,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     let rows = 0
     let cellW = 0
     let cellH = 0
-    let palette = [...buildPalette('#87ceeb'), ...GOOSE_COLORS]
+    let palette = []
     let frame = 0
     let lastDraw = -Infinity
     let visible = true
@@ -138,10 +147,17 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     let reply = null
     // Where each goose was last drawn, for finding the one under the pointer
     let placed = []
-    // The blue tones, then the geese's own colours after them
+    // The blue tones, the land's greens, then the geese's own colours
     const readColor = () => {
-      palette = [...buildPalette(readAccent() || '#87ceeb'), ...GOOSE_COLORS]
+      const accent = readAccent() || '#87ceeb'
+      const towards = /^#?[\da-f]{6}$/i.test(accent) ? accent : '#87ceeb'
+      palette = [
+        ...buildPalette(accent),
+        ...LAND_GREENS.map((green) => mixHex(green, towards, LAND_TOWARD_ACCENT)),
+        ...GOOSE_COLORS,
+      ]
     }
+    readColor()
 
     // The globe's radius and centre, and a goose's length, all in px. With geese on
     // it, only the bottom 12% of the panel shows the globe; without, a deeper cap.
@@ -275,7 +291,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
           const Y = g.fy - py
           if (Math.abs(X) > S * 1.6 || Y < -S * 0.2 || Y > S * 1.9) continue
           const hit = gooseCell((X * g.cos - Y * g.sin) / S / g.face, (X * g.sin + Y * g.cos) / S, g.pose)
-          if (hit) return [g.face < 0 ? MIRROR[hit[0]] || hit[0] : hit[0], TONES + hit[1]]
+          if (hit) return [g.face < 0 ? MIRROR[hit[0]] || hit[0] : hit[0], GOOSE_TONE + hit[1]]
         }
         const dx = (px - cx) / R
         const dy = (cy - py) / R
@@ -296,7 +312,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
           const b = sea + (ground - sea) * land + rim
           if (b <= 0.04) return null
           const tone = land > 0.5
-            ? (diffuse > 0.7 ? 4 : diffuse > 0.35 ? 3 : 2)
+            ? (diffuse > 0.7 ? 4 : diffuse > 0.35 ? LAND_MID : LAND_SHADE)
             : (glint > 0.1 || rim > 0.2 ? 3 : diffuse > 0.45 ? 1 : 0)
           return [rampChar(b), tone]
         }

@@ -22,6 +22,12 @@ export const buildPalette = (accent) => {
     .map(([r, g, b]) => `rgb(${r},${g},${b})`)
 }
 
+// A colour part way from one hex colour to another, as rgb()
+export const mixHex = (a, b, t) => {
+  const [r, g, bl] = mix(parseHex(a) || [0, 0, 0], parseHex(b) || [0, 0, 0], t)
+  return `rgb(${r},${g},${bl})`
+}
+
 // The theme's accent colour, from the page
 export const readAccent = () => getComputedStyle(document.documentElement).getPropertyValue('--primary-color').trim()
 
