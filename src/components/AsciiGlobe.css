@@ -1,0 +1,17 @@
+.ascii-globe {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Deep-blue glow behind the globe's horizon */
+  background: radial-gradient(ellipse 120% 45% at 50% 100%, rgba(30, 64, 175, 0.28), transparent 72%);
+}
+
+/* Stars behind the profile text are kept faint so the text stays readable */
+.ascii-globe canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: radial-gradient(ellipse 55% 30% at 50% 44%, rgba(0, 0, 0, 0.35) 0%, #000 100%);
+  mask-image: radial-gradient(ellipse 55% 30% at 50% 44%, rgba(0, 0, 0, 0.35) 0%, #000 100%);
+}

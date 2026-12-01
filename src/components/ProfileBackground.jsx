@@ -6,15 +6,39 @@ import './StarryBackground.css'
 // WebGL effects load after first paint so they never block the page
 const Particles = lazy(() => import('./Particles'))
 const PixelBlast = lazy(() => import('./PixelBlast'))
+const AsciiRobot = lazy(() => import('./AsciiRobot'))
+const AsciiGlobe = lazy(() => import('./AsciiGlobe'))
+const AsciiTopography = lazy(() => import('./AsciiTopography'))
 
 const ProfileBackground = ({ children, className = '', style = {} }) => {
     // 可以通过这个变量切换背景类型
-    // 'particles' = WebGL 3D粒子, 'pixels' = PixelBlast效果, 'css' = CSS星空
-    const backgroundType = 'particles'
+    // 'globe' = 字符地球（上面有鹅在走）, 'robot' = 字符小机器人, 'topography' = 字符等高线地形, 'particles' = WebGL 3D粒子, 'pixels' = PixelBlast效果, 'css' = CSS星空
+    const backgroundType = 'globe'
     // Without WebGL, skip the effect (and its download); the content still renders on the plain background
     const webglEffects = supportsWebGL()
 
-    if (backgroundType === 'particles') {
+    if (backgroundType === 'robot' || backgroundType === 'globe' || backgroundType === 'topography') {
+        return (
+            <div style={{
+                width: '100%',
+                height: '100%',
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                zIndex: 1,
+                ...style
+            }}>
+                <EffectBoundary>
+                <Suspense fallback={null}>
+                {backgroundType === 'robot' && <AsciiRobot clearOf=".profile-section .social-links" className={className} />}
+                {backgroundType === 'globe' && <AsciiGlobe geese={3} className={className} />}
+                {backgroundType === 'topography' && <AsciiTopography className={className} />}
+                </Suspense>
+                </EffectBoundary>
+                {children}
+            </div>
+        )
+    } else if (backgroundType === 'particles') {
         // WebGL 3D粒子背景
         // https://reactbits.dev/backgrounds/particles
         return (

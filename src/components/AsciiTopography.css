@@ -1,0 +1,20 @@
+.ascii-topography {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* A faint deep-blue glow at the bottom and top, behind the characters */
+  background:
+    radial-gradient(ellipse 110% 50% at 50% 105%, rgba(30, 64, 175, 0.2), transparent 70%),
+    radial-gradient(ellipse 90% 35% at 50% -5%, rgba(30, 58, 138, 0.12), transparent 70%);
+}
+
+/* Quieter behind the profile text in the middle, so the text stays readable */
+.ascii-topography canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  -webkit-mask-image: radial-gradient(ellipse 58% 36% at 50% 47%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.5) 60%, #000 100%);
+  mask-image: radial-gradient(ellipse 58% 36% at 50% 47%, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.5) 60%, #000 100%);
+}
