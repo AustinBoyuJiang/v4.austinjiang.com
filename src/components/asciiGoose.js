@@ -47,24 +47,35 @@ const toSegment = (u, v, a, b) => {
   return [Math.hypot(u - (a[0] + du * t), v - (a[1] + dv * t)), t]
 }
 
-// The pose at a point in the walk: phase in radians, one cycle per 2π
-export const goosePose = (phase) => {
-  const swing = 0.38 * Math.sin(phase)
-  const bob = 0.03 * Math.abs(Math.sin(phase))
+// The pose at a point in the walk: phase in radians, one cycle per 2π.
+// run (0..1) lengthens the stride and stretches the neck forward; wing raises the
+// near wing (radians above where it folds, 0 = folded); beak (0..1) opens it to honk.
+export const goosePose = (phase, { run = 0, wing = 0, beak = 0 } = {}) => {
+  const swing = (0.38 + 0.14 * run) * Math.sin(phase)
+  const bob = (0.03 + 0.03 * run) * Math.abs(Math.sin(phase))
   const nod = 0.05 * Math.sin(phase * 2)
   const hip = [0.02, 0.36 + bob]
   const leg = 0.36 + bob
   const foot = (a) => [hip[0] + Math.sin(a) * leg, Math.max(0, hip[1] - Math.cos(a) * leg)]
   const neckBase = [0.34, 0.72 + bob]
-  const neckTop = [0.48 + nod, 1.24 + bob]
-  return { bob, hip, feet: [foot(swing), foot(-swing)], neckBase, neckTop, head: [neckTop[0] + 0.06, neckTop[1] + 0.06] }
+  const neckTop = [0.48 + nod + 0.14 * run + 0.03 * beak, 1.24 + bob - 0.1 * run + 0.06 * beak]
+  return {
+    bob,
+    hip,
+    feet: [foot(swing), foot(-swing)],
+    neckBase,
+    neckTop,
+    head: [neckTop[0] + 0.06, neckTop[1] + 0.06],
+    wing,
+    beak,
+  }
 }
 
 // The character and colour (index into GOOSE_COLORS) at (u, v) on a goose in this pose, or null
 export const gooseCell = (u, v, pose) => {
-  const { bob, hip, feet, neckBase, neckTop, head } = pose
+  const { bob, hip, feet, neckBase, neckTop, head, wing = 0, beak = 0 } = pose
 
-  // Head: a bright eye, the white chin strap, the beak pointing ahead
+  // Head: a bright eye, the white chin strap, the beak pointing ahead (open to honk)
   if (Math.abs(u - head[0] - 0.05) < 0.025 && Math.abs(v - head[1] - 0.035) < 0.03) return ['o', WHITE]
   const cheek = inEllipse(u, v, head[0] - 0.04, head[1] - 0.045, 0.09, 0.06)
   if (cheek) return [rampChar(0.55 + 0.4 * shade(cheek[0], cheek[1])), WHITE]
@@ -73,12 +84,29 @@ export const gooseCell = (u, v, pose) => {
   const beakBase = head[0] + 0.12
   if (u > beakBase && u < beakBase + 0.2) {
     const k = (u - beakBase) / 0.2
-    if (Math.abs(v - (head[1] - 0.02 - 0.02 * k)) < 0.045 * (1 - k) + 0.01) return [k > 0.7 ? '>' : '=', BILL]
+    const mid = head[1] - 0.02 - 0.02 * k
+    const half = 0.045 * (1 - k) + 0.01
+    if (beak > 0) {
+      const gap = 0.1 * beak * k
+      if (Math.abs(v - mid - gap) < half * 0.7) return [k > 0.55 ? '/' : '=', BILL]
+      if (Math.abs(v - mid + gap) < half * 0.7) return [k > 0.55 ? '\\' : '-', BILL]
+    } else if (Math.abs(v - mid) < half) {
+      return [k > 0.7 ? '>' : '=', BILL]
+    }
   }
 
   // Neck: a round column
   const [neckDist] = toSegment(u, v, neckBase, neckTop)
   if (neckDist < 0.09) return [rampChar(0.5 + 0.45 * shade(-(neckDist / 0.09) * 0.6, 0.3)), HEAD]
+
+  // The near wing, when raised: a blade from the shoulder, back and up, tapering to
+  // feather tips
+  if (wing > 0.08) {
+    const root = [0.14, 0.8 + bob]
+    const tip = [root[0] - Math.cos(wing) * 0.68, root[1] + Math.sin(wing) * 0.68]
+    const [wingDist, along] = toSegment(u, v, root, tip)
+    if (wingDist < 0.11 * (1 - along) + 0.035) return [along > 0.72 ? '=' : rampChar(0.75 - 0.35 * along), WING]
+  }
 
   // Tail, then the white patch under it
   const tail = inEllipse(u, v, -0.52, 0.72 + bob, 0.15, 0.08)
@@ -90,8 +118,8 @@ export const gooseCell = (u, v, pose) => {
   const body = inEllipse(u, v, 0.02, 0.62 + bob, 0.5, 0.26)
   if (body) {
     const lit = shade(body[0], body[1])
-    const wing = inEllipse(u, v, -0.08, 0.7 + bob, 0.36, 0.15)
-    if (wing) return [wing[1] > -0.2 && Math.abs(wing[1] - 0.1) < 0.12 ? '=' : rampChar(0.3 + 0.5 * lit), WING]
+    const folded = wing <= 0.08 && inEllipse(u, v, -0.08, 0.7 + bob, 0.36, 0.15)
+    if (folded) return [folded[1] > -0.2 && Math.abs(folded[1] - 0.1) < 0.12 ? '=' : rampChar(0.3 + 0.5 * lit), WING]
     return [rampChar(0.3 + 0.6 * lit), body[0] > 0.45 ? BREAST : BODY]
   }
 

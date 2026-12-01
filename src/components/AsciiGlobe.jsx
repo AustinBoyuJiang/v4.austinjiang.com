@@ -12,13 +12,33 @@ import './AsciiGlobe.css'
 //
 // With geese > 0, that many geese walk in single file along the top of the globe,
 // and the globe turns the other way under their feet at their walking speed, so
-// they stay in place like walkers on a treadmill.
+// they stay in place like walkers on a treadmill. Each goose keeps its own pace:
+// now and then one presses ahead or drops back, then catches up.
+//
+// It can be played with. Drag the globe to spin it; let go mid-drag and it coasts,
+// then settles back to its usual pace. The geese keep up: they run (and flap) when
+// it spins fast, stop when it's held still and turn around when it spins the other
+// way. Click a goose and it honks and hops, and another answers.
 
 // The north pole leans away from the viewer, so the visible cap shows mid-latitudes
 const POLE_LEAN = (40 * Math.PI) / 180
 const TURN_SECONDS = 140
 // Walking cycles (both legs) per second
 const WALK_RATE = 0.8
+// Between neighbouring geese's feet, in goose lengths
+const SPACING = 1.6
+// Closer than this to the goose ahead (in goose lengths), a goose slows down
+const CLOSEST = 1.3
+// Seconds for a fling to settle back to the usual pace
+const SETTLE = 1.4
+// The fastest pace the geese's legs follow, in multiples of the usual one
+const MAX_PACE = 14
+// A honk: the hop, then the word over the goose's head, in seconds
+const HOP_TIME = 0.5
+const HONK_TIME = 1.1
+// A goose facing left is drawn mirrored, and so are these characters
+const MIRROR = { '/': '\\', '\\': '/', '>': '<', '<': '>' }
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 // Sunlight from the upper right, slightly in front
 const LIGHT = (() => {
   const v = [0.55, 0.45, 0.7]
@@ -61,6 +81,34 @@ const landAt = (lon, lat) => {
   return top * (1 - fy) + bottom * fy
 }
 
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
+// How far to move toward a target in a step of dt seconds, for a time constant of tau
+const ease = (dt, tau) => 1 - Math.exp(-dt / tau)
+
+// The globe's turn and the geese, kept outside the component so a re-mount picks
+// up where it left off. pace is the globe's speed in multiples of its usual one
+// (negative: the other way).
+const world = { spin: 0, pace: 1, geese: [] }
+const gooseState = (i) => {
+  if (!world.geese[i]) {
+    world.geese[i] = {
+      offset: 0, // how far it is from its place in the line, in goose lengths (+ = right)
+      aim: 0, // where it's heading to be, in goose lengths ahead of its place
+      nextAim: 0, // when it picks a new aim (ms)
+      speed: 1, // its walking speed over the ground's, as a multiple
+      phase: i * 1.9, // where it is in its stride
+      run: 0,
+      face: 1, // eases between 1 (facing right) and -1
+      faceTo: 1,
+      flap: 0,
+      flapPhase: 0,
+      honkAt: -Infinity,
+      word: '',
+    }
+  }
+  return world.geese[i]
+}
+
 const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, className = '' }) => {
   const canvasRef = useRef(null)
 
@@ -69,7 +117,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const font = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`
+    const font = `${fontSize}px ${MONO}`
 
     let width = 0
     let height = 0
@@ -83,37 +131,132 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     let visible = true
     // Cursor nudge: where it wants to be and where it is now, each -0.5..0.5
     const nudge = { x: 0, y: 0, toX: 0, toY: 0 }
+    const flock = Array.from({ length: geese }, (_, i) => gooseState(i))
+    // A press on the globe or a goose: null, or the pointer and how it has moved
+    let press = null
+    // A goose that will answer a honk, and when
+    let reply = null
+    // Where each goose was last drawn, for finding the one under the pointer
+    let placed = []
     // The blue tones, then the geese's own colours after them
     const readColor = () => {
       palette = [...buildPalette(readAccent() || '#87ceeb'), ...GOOSE_COLORS]
     }
 
-    const draw = (seconds) => {
-      if (!cols || !rows) return
-      // The globe: wide enough to read as a horizon. With geese on it, only the bottom
-      // 12% of the panel shows it; without, a deeper cap.
+    // The globe's radius and centre, and a goose's length, all in px. With geese on
+    // it, only the bottom 12% of the panel shows the globe; without, a deeper cap.
+    const shape = () => {
       const R = Math.min(width * 0.78, height * 0.62)
-      const S = geese ? Math.max(30, Math.min(width * 0.13, height * 0.082)) : 0 // a goose's length, px
-      const cx = width / 2
-      const cy = geese ? height * 0.88 + R : height + R * 0.4
-      const halo = 16 // px of glow beyond the edge
+      return {
+        R,
+        S: geese ? Math.max(30, Math.min(width * 0.13, height * 0.082)) : 0,
+        cx: width / 2,
+        cy: geese ? height * 0.88 + R : height + R * 0.4,
+      }
+    }
+    // How fast the globe's top edge moves at its usual pace, px per second: with
+    // geese, their walking speed
+    const usualSpeed = ({ R, S }) =>
+      geese ? S * GOOSE_STRIDE * WALK_RATE : ((TAU * R) / TURN_SECONDS) * Math.sin(POLE_LEAN)
 
-      // With geese, turn at their walking pace (the top edge moves at R·sin(lean) per radian)
-      const spin = geese
-        ? (S * GOOSE_STRIDE * WALK_RATE * seconds) / (R * Math.sin(POLE_LEAN))
-        : (TAU * seconds) / TURN_SECONDS + nudge.x * 0.9
+    const honk = (i, word) => {
+      flock[i].honkAt = performance.now()
+      flock[i].word = word
+    }
+
+    // Move everything on by dt seconds
+    const step = (dt, now) => {
+      // Nothing to turn until the panel has a size (the first frame can come before it's measured)
+      if (!(width > 0 && height > 0)) return
+      const { R } = shape()
+      const usual = usualSpeed(shape())
+      if (press?.dragging) {
+        // The pointer turns the globe itself, and how fast it moves sets the pace;
+        // held still, the globe stops
+        if (now - press.lastT > 50) press.speed *= 1 - ease(dt, 0.08)
+        world.pace = clamp(press.speed / usual, -MAX_PACE, MAX_PACE)
+      } else {
+        world.pace += (1 - world.pace) * ease(dt, SETTLE)
+        world.spin += (world.pace * usual * dt) / (R * Math.sin(POLE_LEAN))
+      }
+      // Kept to one turn, and reset if it ever stops being a number, so the globe can't vanish
+      world.spin = Number.isFinite(world.spin) ? world.spin % TAU : 0
+      if (!Number.isFinite(world.pace)) world.pace = 1
+
+      const pace = Math.abs(world.pace)
+      flock.forEach((g, i) => {
+        // Face the way the ground runs, each turning at a slightly different moment
+        const turnAt = 0.15 + 0.2 * i
+        if (world.pace < -turnAt) g.faceTo = -1
+        else if (world.pace > turnAt) g.faceTo = 1
+        g.face += (g.faceTo - g.face) * ease(dt, 0.07)
+
+        // Now and then pick a new place to be, a little ahead of its place or behind,
+        // and walk a little faster or slower than the ground to get there
+        if (now >= g.nextAim) {
+          g.aim = (Math.random() - 0.5) * 0.7
+          g.nextAim = now + 2500 + Math.random() * 4000
+        }
+        let want = 1 + clamp(1.6 * (g.aim - g.faceTo * g.offset), -0.45, 0.8)
+        // ...but never walk into the goose ahead
+        const ahead = flock[i + g.faceTo]
+        if (ahead) {
+          const gap = SPACING + g.faceTo * (ahead.offset - g.offset)
+          if (gap < CLOSEST) want = Math.min(want, ahead.speed - 2 * (CLOSEST - gap))
+        }
+        g.speed += (want - g.speed) * ease(dt, 0.5)
+        // It drifts only while the ground moves, and no faster than a stroll when it spins fast
+        g.offset += g.faceTo * Math.min(pace, 1.2) * GOOSE_STRIDE * WALK_RATE * (g.speed - 1) * dt
+        g.offset = clamp(g.offset, -0.5, 0.5)
+
+        // Legs keep time with its speed over the ground, up to a run
+        const stride = pace * g.speed
+        g.phase += TAU * WALK_RATE * (stride <= 1 ? stride : Math.min(4, 1 + (stride - 1) * 0.5)) * dt
+        g.run = smoothstep(1.3, 4, stride)
+        // Wings flap at a run, and in a hop
+        const since = (now - g.honkAt) / 1000
+        const flapTo = Math.max(smoothstep(3, 6, stride), since >= 0 && since < HOP_TIME + 0.15 ? 1 : 0)
+        g.flap += (flapTo - g.flap) * ease(dt, 0.1)
+        g.flapPhase += TAU * 4 * dt
+      })
+
+      if (reply && now >= reply.at) {
+        honk(reply.goose, 'honk')
+        reply = null
+      }
+    }
+
+    const draw = (now) => {
+      if (!cols || !rows) return
+      const { R, S, cx, cy } = shape()
+      const halo = 16 // px of glow beyond the edge
+      const spin = world.spin + (geese ? 0 : nudge.x * 0.9)
       const lean = POLE_LEAN + nudge.y * 0.25
 
-      // Each goose: where its feet touch the globe's edge, its tilt there, its pose
-      const flock = Array.from({ length: geese }, (_, i) => {
-        const fx = cx + (i - (geese - 1) / 2) * 1.5 * S + 0.3 * S
-        const tilt = Math.asin(Math.max(-1, Math.min(1, (fx - cx) / R)))
+      // Each goose: where its feet touch the globe's edge (lifted in a hop), its tilt
+      // there, which way it faces, its pose
+      placed = flock.map((g, i) => {
+        const since = (now - g.honkAt) / 1000
+        const hopT = since / HOP_TIME
+        const hop = hopT >= 0 && hopT < 1 ? 0.3 * S * 4 * hopT * (1 - hopT) : 0
+        const x = cx + ((i - (geese - 1) / 2) * SPACING + 0.3 + g.offset) * S
+        const tilt = Math.asin(clamp((x - cx) / R, -1, 1))
+        const cos = Math.cos(tilt)
+        const sin = Math.sin(tilt)
         return {
-          fx,
-          fy: cy - R * Math.cos(tilt),
-          cos: Math.cos(tilt),
-          sin: Math.sin(tilt),
-          pose: goosePose(TAU * WALK_RATE * seconds + i * 1.9),
+          fx: x + hop * sin,
+          fy: cy - R * cos - hop * cos,
+          cos,
+          sin,
+          // Mirrored when facing left, and thin for a moment while turning round
+          face: (g.face < 0 ? -1 : 1) * Math.max(0.12, Math.abs(g.face)),
+          pose: goosePose(g.phase, {
+            run: g.run,
+            wing: g.flap * (0.25 + 0.95 * (0.5 + 0.5 * Math.sin(g.flapPhase))),
+            beak: since >= 0 && since < 0.45 ? 1 : 0,
+          }),
+          since,
+          word: g.word,
         }
       })
       // Pole axis P, and A, B spanning the equator, all in view space (x right, y up, z out)
@@ -127,12 +270,12 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         const px = (c + 0.5) * cellW
         const py = (r + 0.5) * cellH
         // Geese stand in front of everything
-        for (const g of flock) {
+        for (const g of placed) {
           const X = px - g.fx
           const Y = g.fy - py
-          if (Math.abs(X) > S * 1.6 || Y < -S * 0.2 || Y > S * 1.7) continue
-          const hit = gooseCell((X * g.cos - Y * g.sin) / S, (X * g.sin + Y * g.cos) / S, g.pose)
-          if (hit) return [hit[0], TONES + hit[1]]
+          if (Math.abs(X) > S * 1.6 || Y < -S * 0.2 || Y > S * 1.9) continue
+          const hit = gooseCell((X * g.cos - Y * g.sin) / S / g.face, (X * g.sin + Y * g.cos) / S, g.pose)
+          if (hit) return [g.face < 0 ? MIRROR[hit[0]] || hit[0] : hit[0], TONES + hit[1]]
         }
         const dx = (px - cx) / R
         const dy = (cy - py) / R
@@ -163,12 +306,29 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
           const b = 0.32 * Math.exp(-edge / 6)
           return b > 0.04 ? [rampChar(b), 2] : null
         }
-        return starAt(c, r, seconds)
+        return starAt(c, r, now / 1000)
       })
+
+      // Honks: the word pops up over the goose's head, floats a little higher and fades
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#ffffff'
+      for (const g of placed) {
+        const t = g.since
+        if (!(t >= 0 && t < HONK_TIME)) continue
+        const u = (g.pose.head[0] + 0.05) * Math.sign(g.face)
+        const v = g.pose.head[1] + 0.4 + 0.2 * t
+        const pop = 1 + 0.3 * Math.max(0, 1 - t / 0.12)
+        const size = Math.max(10, S * 0.16) * pop * (g.word === 'honk' ? 0.85 : 1)
+        ctx.globalAlpha = Math.min(1, t / 0.06) * (1 - smoothstep(HONK_TIME * 0.55, HONK_TIME, t))
+        ctx.font = `500 ${Math.round(size)}px "JetBrains Mono", ${MONO}`
+        ctx.fillText(g.word, g.fx + (u * g.cos + v * g.sin) * S, g.fy - (v * g.cos - u * g.sin) * S)
+      }
+      ctx.globalAlpha = 1
+      ctx.textAlign = 'left'
     }
 
-    // Page time, so the globe keeps turning from where it was after a re-mount
-    const seconds = () => (reduceMotion ? 30 : performance.now() / 1000)
+    // The clock everything runs on; with reduced motion, one still moment
+    const clock = () => (reduceMotion ? 30000 : performance.now())
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
@@ -184,16 +344,18 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
       cols = Math.max(1, Math.ceil(width / cellW))
       rows = Math.max(1, Math.ceil(height / cellH))
       readColor()
-      draw(seconds())
+      draw(clock())
     }
 
     const tick = (now) => {
       frame = requestAnimationFrame(tick)
       if (!visible || document.hidden || now - lastDraw < 1000 / fps - 1) return
+      const dt = Math.min(0.1, (now - lastDraw) / 1000)
       lastDraw = now
       nudge.x += (nudge.toX - nudge.x) * 0.05
       nudge.y += (nudge.toY - nudge.y) * 0.05
-      draw(seconds())
+      step(dt, now)
+      draw(now)
     }
 
     const onPointerMove = (event) => {
@@ -205,6 +367,90 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
       nudge.toY = inside ? y - 0.5 : 0
     }
 
+    // What's under the pointer: a goose (its index, or -1), or the globe
+    const toPanel = (event) => {
+      const rect = canvas.getBoundingClientRect()
+      return [event.clientX - rect.left, event.clientY - rect.top]
+    }
+    const gooseAt = (x, y) => {
+      const { S } = shape()
+      return placed.findIndex((g) => {
+        const X = x - g.fx
+        const Y = g.fy - y
+        const u = (X * g.cos - Y * g.sin) / S
+        const v = (X * g.sin + Y * g.cos) / S
+        return Math.abs(u) < 0.75 && v > -0.1 && v < 1.6
+      })
+    }
+    const onGlobe = (x, y) => {
+      const { R, cx, cy } = shape()
+      return Math.hypot(x - cx, y - cy) < R + 10
+    }
+    // On the full-screen intro a click anywhere opens the site, so the globe waits until then
+    const playable = () => !canvas.closest('.initial-load')
+    const showCursor = (event) => {
+      const [x, y] = toPanel(event)
+      canvas.style.cursor = !playable() ? '' : gooseAt(x, y) >= 0 ? 'pointer' : onGlobe(x, y) ? 'grab' : ''
+    }
+
+    const onPress = (event) => {
+      if (press || event.button !== 0 || !playable()) return
+      const [x, y] = toPanel(event)
+      const goose = gooseAt(x, y)
+      if (goose < 0 && !onGlobe(x, y)) return
+      event.preventDefault()
+      canvas.setPointerCapture(event.pointerId)
+      // Pressing the globe catches it; pressing a goose waits to see if it's a click or a drag
+      press = {
+        id: event.pointerId,
+        startX: event.clientX,
+        lastX: event.clientX,
+        lastT: event.timeStamp,
+        goose,
+        dragging: goose < 0,
+        // How fast the pointer moves the surface leftward, px per second
+        speed: 0,
+      }
+      if (press.dragging) canvas.style.cursor = 'grabbing'
+    }
+    const onDrag = (event) => {
+      if (!press || event.pointerId !== press.id) {
+        showCursor(event)
+        return
+      }
+      const dx = event.clientX - press.lastX
+      const dt = Math.max(1, event.timeStamp - press.lastT) / 1000
+      press.lastX = event.clientX
+      press.lastT = event.timeStamp
+      if (!press.dragging && Math.abs(event.clientX - press.startX) > 4) press.dragging = true
+      if (!press.dragging) return
+      // The surface follows the pointer
+      const { R } = shape()
+      if (!(R > 0)) return
+      press.speed += (-dx / dt - press.speed) * ease(dt, 0.04)
+      world.spin -= dx / (R * Math.sin(POLE_LEAN))
+      canvas.style.cursor = 'grabbing'
+    }
+    const onRelease = (event) => {
+      if (!press || event.pointerId !== press.id) return
+      if (press.dragging) {
+        // Let go while moving and it coasts on at that speed; the longer the pointer
+        // paused before letting go, the less is left
+        const paused = Math.max(0, event.timeStamp - press.lastT - 50)
+        const speed = press.speed * Math.exp(-paused / 80)
+        world.pace = clamp(speed / usualSpeed(shape()) || 0, -MAX_PACE, MAX_PACE)
+      } else if (event.type === 'pointerup' && press.goose >= 0) {
+        honk(press.goose, 'HONK!')
+        // Another goose answers
+        if (geese > 1) {
+          const other = (press.goose + 1 + Math.floor(Math.random() * (geese - 1))) % geese
+          reply = { goose: other, at: performance.now() + 380 }
+        }
+      }
+      press = null
+      showCursor(event)
+    }
+
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(canvas)
     const intersectionObserver = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting })
@@ -212,12 +458,17 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     // The theme can change the accent colour
     const themeObserver = new MutationObserver(() => {
       readColor()
-      draw(seconds())
+      draw(clock())
     })
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] })
 
     if (!reduceMotion) {
       window.addEventListener('pointermove', onPointerMove, { passive: true })
+      canvas.addEventListener('pointerdown', onPress)
+      canvas.addEventListener('pointermove', onDrag)
+      canvas.addEventListener('pointerup', onRelease)
+      canvas.addEventListener('pointercancel', onRelease)
+      canvas.addEventListener('lostpointercapture', onRelease)
       frame = requestAnimationFrame(tick)
     }
 
@@ -227,6 +478,11 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
       intersectionObserver.disconnect()
       themeObserver.disconnect()
       window.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerdown', onPress)
+      canvas.removeEventListener('pointermove', onDrag)
+      canvas.removeEventListener('pointerup', onRelease)
+      canvas.removeEventListener('pointercancel', onRelease)
+      canvas.removeEventListener('lostpointercapture', onRelease)
     }
   }, [fontSize, lineHeight, fps, geese])
 

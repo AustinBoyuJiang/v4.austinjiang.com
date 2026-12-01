@@ -241,10 +241,20 @@
 }
 
 /* On desktop the globe fills the bottom of the panel, so the profile sits a little
-   above the middle, centred in the open sky over it */
+   above the middle, centred in the open sky over it. The empty parts of the panel
+   let the pointer through to the globe behind, which can be played with. */
 @media (min-width: 1025px) {
   .profile-section {
     padding-bottom: 16vh;
+  }
+
+  .sidebar-content,
+  .profile-section {
+    pointer-events: none;
+  }
+
+  .sidebar:not(.collapsed) .profile-section > * {
+    pointer-events: auto;
   }
 }
 
