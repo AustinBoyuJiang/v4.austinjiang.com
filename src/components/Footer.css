@@ -12,14 +12,26 @@
   text-align: center;
 }
 
+/* Separators are drawn rather than typed, so they sit on the text's centre line
+   whatever the font: a short bar between links, a dot before them */
+.footer-link-separator,
 .footer-separator {
-  margin: 0 0.1rem;
-  opacity: 0.6;
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: 0;
+  background: currentColor;
+  opacity: 0.4;
 }
 
 .footer-link-separator {
-  margin: 0 0.1rem;
-  opacity: 0.6;
+  width: 1px;
+  height: 0.85rem;
+}
+
+.footer-separator {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
 }
 
 .footer-social-link {
@@ -46,8 +58,14 @@
 }
 
 .footer-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.6rem;
   color: var(--text-secondary);
   font-size: 0.9rem;
+  line-height: 1.4;
   margin: 0;
   opacity: 0.8;
   transition: opacity 0.3s ease;
@@ -61,14 +79,6 @@
 @media (max-width: 768px) {
   .footer-content {
     padding: 1.5rem;
-  }
-  
-  .footer-separator {
-    margin: 0 0.25rem;
-  }
-  
-  .footer-link-separator {
-    margin: 0 0.25rem;
   }
   
   .footer-social-link {
@@ -90,19 +100,9 @@
     display: none;
   }
   
-  /* 手机版UW webring向下移动2px */
-  .cs-webring-inline {
-    transform: translateY(2px);
-  }
-  
   .webring-icon {
     width: 16px !important;
     height: 16px !important;
-  }
-  
-  /* 手机版箭头额外上移1px（总共上移3px） */
-  .webring-arrows {
-    transform: translateY(-3px);
   }
 }
 
@@ -125,10 +125,9 @@
 /* CS Webring 内联样式 */
 .cs-webring-inline {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.2rem;
   position: relative;
-  vertical-align: baseline;
 }
 
 .webring-content {
@@ -148,7 +147,6 @@
   visibility: hidden;
   transition: all 0.3s ease;
   white-space: nowrap;
-  transform: translateY(-1px);
 }
 
 .webring-nav-arrow {
@@ -176,17 +174,17 @@
 .webring-icon {
   width: 18px !important;
   height: 18px !important;
-  transform: translateY(2px);
-  margin-top: -4px;
 }
 
 .webring-main.footer-social-link {
   display: inline-flex;
   align-items: center;
-  vertical-align: baseline;
 }
 
 .footer-social-section {
-  display: inline-block;
-  transform: translateY(2px);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.6rem;
 }
