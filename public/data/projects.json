@@ -15,7 +15,7 @@
   },
   {
     "title": "Rewrite",
-    "description": "A real-time VR game that generates fully interactive 3D historical worlds in Unity, deploying Hunyuan WorldPlay 1.5 on Modal across 4x H200 GPUs with tensor parallelism.",
+    "description": "A real-time VR game that generates fully interactive 3D historical worlds in Unity, deploying Hunyuan WorldPlay 1.5 on Modal across 4x H200 GPUs with sequence parallelism.",
     "youtube": "https://www.youtube.com/watch?v=dJSc6apgca8",
     "date": "Feb 2026",
     "tags": [
