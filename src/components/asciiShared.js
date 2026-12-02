@@ -56,25 +56,29 @@ export const starAt = (c, r, seconds, density = 0.006) => {
 }
 
 // Draw a grid of characters: cell(c, r) returns [character, colour index into palette]
-// or null. Each row is drawn once per colour, as one string with spaces elsewhere, so
-// it stays fast.
+// or null. Each row is drawn once per colour it uses, as one string with spaces
+// elsewhere, so it stays fast however many colours the palette has.
 export const drawCells = (ctx, { cols, rows, cellH, palette }, cell) => {
   const count = palette.length
-  const lines = Array.from({ length: count }, () => new Array(cols))
-  const used = new Array(count)
+  const lines = Array.from({ length: count }, () => new Array(cols).fill(' '))
+  const used = new Array(count).fill(false)
+  const inRow = []
   for (let r = 0; r < rows; r++) {
-    used.fill(false)
     for (let c = 0; c < cols; c++) {
-      for (let l = 0; l < count; l++) lines[l][c] = ' '
       const hit = cell(c, r)
       if (!hit) continue
       lines[hit[1]][c] = hit[0]
-      used[hit[1]] = true
+      if (!used[hit[1]]) {
+        used[hit[1]] = true
+        inRow.push(hit[1])
+      }
     }
-    for (let l = 0; l < count; l++) {
-      if (!used[l]) continue
+    for (const l of inRow) {
       ctx.fillStyle = palette[l]
       ctx.fillText(lines[l].join(''), 0, r * cellH)
+      lines[l].fill(' ')
+      used[l] = false
     }
+    inRow.length = 0
   }
 }

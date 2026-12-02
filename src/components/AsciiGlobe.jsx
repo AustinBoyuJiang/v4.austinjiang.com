@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { LAND_WIDTH, LAND_HEIGHT, LAND_BITS } from '../assets/earth-land'
-import { TAU, TONES, buildPalette, drawCells, mixHex, rampChar, readAccent, smoothstep, starAt } from './asciiShared'
+import { TAU, TONES, buildPalette, drawCells, readAccent, smoothstep, starAt } from './asciiShared'
 import { GOOSE_COLORS, GOOSE_STRIDE, gooseCell, goosePose } from './asciiGoose'
+import { EARTH_COLORS, earthCell, earthColors, earthHalo, earthView } from './asciiEarth'
 import './AsciiGlobe.css'
 
 // A slowly turning Earth drawn in characters, rising from the bottom of the panel
@@ -39,56 +39,17 @@ const HONK_TIME = 1.1
 // A goose facing left is drawn mirrored, and so are these characters
 const MIRROR = { '/': '\\', '\\': '/', '>': '<', '<': '>' }
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-// Land in shade and in the mid-tones is a muted blue-green, leaned a little toward
-// the theme's accent so it sits with the blues; sunlit land stays near white.
-// [in shade, mid-tone]
-const LAND_GREENS = ['#3f8a6f', '#62b08e']
-const LAND_TOWARD_ACCENT = 0.2
-// Where the land greens and then the geese's colours sit in the palette, after the blues
-const LAND_SHADE = TONES
-const LAND_MID = TONES + 1
-const GOOSE_TONE = TONES + 2
-// Sunlight from the upper right, slightly in front
-const LIGHT = (() => {
-  const v = [0.55, 0.45, 0.7]
+// The Earth's surface colours (asciiEarth.js) and then the geese's sit in the palette after the blues
+const GOOSE_TONE = TONES + EARTH_COLORS
+// Sunlight from the right and a little above, so night falls across the left end of
+// the globe's visible top and its city lights show there
+const SUN = (() => {
+  const v = [0.82, 0.5, 0.28]
   const n = Math.hypot(...v)
   return v.map((c) => c / n)
 })()
-
-// The land mask, softened once so coastlines blend over a cell or two
-const LAND = (() => {
-  const bin = atob(LAND_BITS)
-  const raw = new Float32Array(LAND_WIDTH * LAND_HEIGHT)
-  for (let k = 0; k < raw.length; k++) raw[k] = (bin.charCodeAt(k >> 3) & (0x80 >> (k & 7))) ? 1 : 0
-  const soft = new Float32Array(raw.length)
-  for (let y = 0; y < LAND_HEIGHT; y++) {
-    for (let x = 0; x < LAND_WIDTH; x++) {
-      let sum = 0
-      for (let dy = -1; dy <= 1; dy++) {
-        const yy = Math.min(LAND_HEIGHT - 1, Math.max(0, y + dy))
-        for (let dx = -1; dx <= 1; dx++) sum += raw[yy * LAND_WIDTH + ((x + dx + LAND_WIDTH) % LAND_WIDTH)]
-      }
-      soft[y * LAND_WIDTH + x] = sum / 9
-    }
-  }
-  return soft
-})()
-
-// How much land is at a longitude and latitude (radians), 0..1
-const landAt = (lon, lat) => {
-  let u = ((lon / TAU + 0.5) % 1 + 1) % 1 * LAND_WIDTH - 0.5
-  const v = Math.min(LAND_HEIGHT - 1, Math.max(0, (0.5 - lat / Math.PI) * LAND_HEIGHT - 0.5))
-  if (u < 0) u += LAND_WIDTH
-  const x0 = Math.floor(u)
-  const y0 = Math.floor(v)
-  const fx = u - x0
-  const fy = v - y0
-  const x1 = (x0 + 1) % LAND_WIDTH
-  const y1 = Math.min(LAND_HEIGHT - 1, y0 + 1)
-  const top = LAND[y0 * LAND_WIDTH + x0] * (1 - fx) + LAND[y0 * LAND_WIDTH + x1] * fx
-  const bottom = LAND[y1 * LAND_WIDTH + x0] * (1 - fx) + LAND[y1 * LAND_WIDTH + x1] * fx
-  return top * (1 - fy) + bottom * fy
-}
+// px of air glowing beyond the edge
+const HALO = 24
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
 // How far to move toward a target in a step of dt seconds, for a time constant of tau
@@ -147,13 +108,13 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     let reply = null
     // Where each goose was last drawn, for finding the one under the pointer
     let placed = []
-    // The blue tones, the land's greens, then the geese's own colours
+    // The blue tones (for the stars), the Earth's colours, then the geese's own
     const readColor = () => {
       const accent = readAccent() || '#87ceeb'
       const towards = /^#?[\da-f]{6}$/i.test(accent) ? accent : '#87ceeb'
       palette = [
         ...buildPalette(accent),
-        ...LAND_GREENS.map((green) => mixHex(green, towards, LAND_TOWARD_ACCENT)),
+        ...earthColors(towards),
         ...GOOSE_COLORS,
       ]
     }
@@ -245,7 +206,6 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     const draw = (now) => {
       if (!cols || !rows) return
       const { R, S, cx, cy } = shape()
-      const halo = 16 // px of glow beyond the edge
       const spin = world.spin + (geese ? 0 : nudge.x * 0.9)
       const lean = POLE_LEAN + nudge.y * 0.25
 
@@ -275,9 +235,8 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
           word: g.word,
         }
       })
-      // Pole axis P, and A, B spanning the equator, all in view space (x right, y up, z out)
-      const ps = Math.sin(lean)
-      const pc = Math.cos(lean)
+      // Sea, land, clouds and city lights turn with the globe; the clouds also drift
+      const earth = earthView({ spin, lean, sun: SUN, seconds: now / 1000 })
 
       ctx.clearRect(0, 0, width, height)
       ctx.font = font
@@ -297,30 +256,14 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         const dy = (cy - py) / R
         const d2 = dx * dx + dy * dy
         if (d2 < 1) {
-          // On the globe: its surface normal here, then where that is on Earth
-          const nz = Math.sqrt(1 - d2)
-          const lat = Math.asin(Math.max(-1, Math.min(1, dy * pc - nz * ps)))
-          const lon = Math.atan2(dx, dy * ps + nz * pc) + spin
-          const land = smoothstep(0.3, 0.7, landAt(lon, lat))
-          const diffuse = Math.max(0, dx * LIGHT[0] + dy * LIGHT[1] + nz * LIGHT[2])
-          // Sun glint on the water
-          const glint = Math.max(0, 2 * diffuse * nz - LIGHT[2]) ** 28 * 0.6
-          const sea = 0.04 + 0.22 * diffuse + glint
-          const ground = 0.12 + 0.6 * diffuse
-          // Thin air at the edge glows
-          const rim = (1 - nz) ** 3 * 0.45
-          const b = sea + (ground - sea) * land + rim
-          if (b <= 0.04) return null
-          const tone = land > 0.5
-            ? (diffuse > 0.7 ? 4 : diffuse > 0.35 ? LAND_MID : LAND_SHADE)
-            : (glint > 0.1 || rim > 0.2 ? 3 : diffuse > 0.45 ? 1 : 0)
-          return [rampChar(b), tone]
+          const hit = earthCell(c, r, dx, dy, d2, earth)
+          return hit && [hit[0], TONES + hit[1]]
         }
         const edge = (Math.sqrt(d2) - 1) * R
-        if (edge < halo) {
-          // Atmosphere just beyond the edge
-          const b = 0.32 * Math.exp(-edge / 6)
-          return b > 0.04 ? [rampChar(b), 2] : null
+        if (edge < HALO) {
+          // The air just beyond the edge; no stars show through it
+          const hit = earthHalo(c, r, dx, dy, edge, SUN)
+          return hit && [hit[0], TONES + hit[1]]
         }
         return starAt(c, r, now / 1000)
       })
