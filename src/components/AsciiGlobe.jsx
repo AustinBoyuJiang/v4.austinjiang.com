@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { TAU, TONES, buildPalette, drawCells, readAccent, smoothstep, starAt } from './asciiShared'
 import { GOOSE_COLORS, GOOSE_STRIDE, gooseCell, goosePose } from './asciiGoose'
 import { EARTH_COLORS, earthCell, earthColors, earthHalo, earthView } from './asciiEarth'
+import { LANDMARK_COLORS, landmarkCell, placeLandmarks, toLandmark } from './asciiLandmarks'
 import './AsciiGlobe.css'
 
 // A slowly turning Earth drawn in characters, rising from the bottom of the panel
@@ -19,6 +20,11 @@ import './AsciiGlobe.css'
 // then settles back to its usual pace. The geese keep up: they run (and flap) when
 // it spins fast, stop when it's held still and turn around when it spins the other
 // way. Click a goose and it honks and hops, and another answers.
+//
+// Along the way they pass landmarks of places Waterloo students go on co-op
+// (asciiLandmarks.js), each standing where it is on Earth: they rise over the right
+// horizon, pass behind the geese and sink on the left, lit up if it's night there.
+// Click one and its city's name shows.
 
 // The north pole leans away from the viewer, so the visible cap shows mid-latitudes
 const POLE_LEAN = (40 * Math.PI) / 180
@@ -39,8 +45,12 @@ const HONK_TIME = 1.1
 // A goose facing left is drawn mirrored, and so are these characters
 const MIRROR = { '/': '\\', '\\': '/', '>': '<', '<': '>' }
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-// The Earth's surface colours (asciiEarth.js) and then the geese's sit in the palette after the blues
+// The Earth's surface colours (asciiEarth.js), then the geese's, then the landmarks'
+// sit in the palette after the blues
 const GOOSE_TONE = TONES + EARTH_COLORS
+const LANDMARK_TONE = GOOSE_TONE + GOOSE_COLORS.length
+// Seconds a landmark's name shows after it's clicked
+const LABEL_TIME = 1.8
 // Sunlight from the right and a little above, so night falls across the left end of
 // the globe's visible top and its city lights show there
 const SUN = (() => {
@@ -106,9 +116,12 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     let press = null
     // A goose that will answer a honk, and when
     let reply = null
-    // Where each goose was last drawn, for finding the one under the pointer
+    // Where each goose and landmark was last drawn, for finding the one under the pointer
     let placed = []
-    // The blue tones (for the stars), the Earth's colours, then the geese's own
+    let sites = []
+    // Landmarks whose names are showing: index → when clicked (ms)
+    const labels = new Map()
+    // The blue tones (for the stars), the Earth's colours, the geese's, the landmarks'
     const readColor = () => {
       const accent = readAccent() || '#87ceeb'
       const towards = /^#?[\da-f]{6}$/i.test(accent) ? accent : '#87ceeb'
@@ -116,6 +129,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         ...buildPalette(accent),
         ...earthColors(towards),
         ...GOOSE_COLORS,
+        ...LANDMARK_COLORS,
       ]
     }
     readColor()
@@ -237,6 +251,8 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
       })
       // Sea, land, clouds and city lights turn with the globe; the clouds also drift
       const earth = earthView({ spin, lean, sun: SUN, seconds: now / 1000 })
+      // The landmarks come by with the geese
+      sites = geese ? placeLandmarks({ spin, lean, sun: SUN, R, S, cx, cy }) : []
 
       ctx.clearRect(0, 0, width, height)
       ctx.font = font
@@ -255,6 +271,12 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         const dx = (px - cx) / R
         const dy = (cy - py) / R
         const d2 = dx * dx + dy * dy
+        // Landmarks stand behind the geese; one past the horizon shows only above it
+        for (const s of sites) {
+          if (px < s.minX || px > s.maxX || py < s.minY || py > s.maxY || (s.behind && d2 < 1)) continue
+          const hit = landmarkCell(s, px, py, S, cellW, cellH, now / 1000)
+          if (hit) return [hit[0], LANDMARK_TONE + hit[1]]
+        }
         if (d2 < 1) {
           const hit = earthCell(c, r, dx, dy, d2, earth)
           return hit && [hit[0], TONES + hit[1]]
@@ -281,6 +303,15 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         ctx.globalAlpha = Math.min(1, t / 0.06) * (1 - smoothstep(HONK_TIME * 0.55, HONK_TIME, t))
         ctx.font = `500 ${Math.round(size)}px "JetBrains Mono", ${MONO}`
         ctx.fillText(g.word, g.fx + (u * g.cos + v * g.sin) * S, g.fy - (v * g.cos - u * g.sin) * S)
+      }
+      // A clicked landmark's name, over its top, rising a little as it fades
+      for (const s of sites) {
+        const t = (now - (labels.get(s.i) ?? -Infinity)) / 1000
+        if (!(t >= 0 && t < LABEL_TIME)) continue
+        const lift = s.m.h * S * s.scale + S * (0.3 + 0.15 * t)
+        ctx.globalAlpha = Math.min(1, t / 0.1) * (1 - smoothstep(LABEL_TIME * 0.6, LABEL_TIME, t))
+        ctx.font = `500 ${Math.round(Math.max(10, S * 0.15))}px "JetBrains Mono", ${MONO}`
+        ctx.fillText(s.m.name, s.bx + s.ux * lift, s.by + s.uy * lift)
       }
       ctx.globalAlpha = 1
       ctx.textAlign = 'left'
@@ -341,6 +372,18 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         return Math.abs(u) < 0.75 && v > -0.1 && v < 1.6
       })
     }
+    // A landmark under the pointer (its index, or -1): anywhere in its outline's box,
+    // unless that part is hidden behind the globe
+    const landmarkAt = (x, y) => {
+      const { R, S, cx, cy } = shape()
+      const inGlobe = Math.hypot(x - cx, y - cy) < R
+      const site = sites.find((s) => {
+        if (s.behind && inGlobe) return false
+        const [u, v] = toLandmark(s, x, y, S)
+        return Math.abs(u) < s.m.w / 2 && v > -0.1 && v < s.m.h
+      })
+      return site ? site.i : -1
+    }
     const onGlobe = (x, y) => {
       const { R, cx, cy } = shape()
       return Math.hypot(x - cx, y - cy) < R + 10
@@ -349,24 +392,29 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     const playable = () => !canvas.closest('.initial-load')
     const showCursor = (event) => {
       const [x, y] = toPanel(event)
-      canvas.style.cursor = !playable() ? '' : gooseAt(x, y) >= 0 ? 'pointer' : onGlobe(x, y) ? 'grab' : ''
+      canvas.style.cursor = !playable() ? ''
+        : gooseAt(x, y) >= 0 || landmarkAt(x, y) >= 0 ? 'pointer'
+          : onGlobe(x, y) ? 'grab' : ''
     }
 
     const onPress = (event) => {
       if (press || event.button !== 0 || !playable()) return
       const [x, y] = toPanel(event)
       const goose = gooseAt(x, y)
-      if (goose < 0 && !onGlobe(x, y)) return
+      const landmark = goose < 0 ? landmarkAt(x, y) : -1
+      if (goose < 0 && landmark < 0 && !onGlobe(x, y)) return
       event.preventDefault()
       canvas.setPointerCapture(event.pointerId)
-      // Pressing the globe catches it; pressing a goose waits to see if it's a click or a drag
+      // Pressing the globe catches it; pressing a goose or a landmark waits to see if
+      // it's a click or a drag
       press = {
         id: event.pointerId,
         startX: event.clientX,
         lastX: event.clientX,
         lastT: event.timeStamp,
         goose,
-        dragging: goose < 0,
+        landmark,
+        dragging: goose < 0 && landmark < 0,
         // How fast the pointer moves the surface leftward, px per second
         speed: 0,
       }
@@ -405,6 +453,8 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
           const other = (press.goose + 1 + Math.floor(Math.random() * (geese - 1))) % geese
           reply = { goose: other, at: performance.now() + 380 }
         }
+      } else if (event.type === 'pointerup' && press.landmark >= 0) {
+        labels.set(press.landmark, performance.now())
       }
       press = null
       showCursor(event)
