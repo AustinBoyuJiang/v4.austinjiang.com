@@ -24,7 +24,7 @@ import './AsciiGlobe.css'
 // Along the way they pass landmarks of places Waterloo students go on co-op
 // (asciiLandmarks.js), each standing where it is on Earth: they rise over the right
 // horizon, pass behind the geese and sink on the left, lit up if it's night there.
-// Click one and its city's name shows.
+// Hover over one and its city's name shows (on a touch screen, tap it).
 
 // The north pole leans away from the viewer, so the visible cap shows mid-latitudes
 const POLE_LEAN = (40 * Math.PI) / 180
@@ -49,8 +49,10 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 // sit in the palette after the blues
 const GOOSE_TONE = TONES + EARTH_COLORS
 const LANDMARK_TONE = GOOSE_TONE + GOOSE_COLORS.length
-// Seconds a landmark's name shows after it's clicked
-const LABEL_TIME = 1.8
+// A landmark's name stays this long (ms) after the pointer leaves it, so it doesn't
+// flicker at the edges; after a tap on a touch screen, longer
+const LABEL_LINGER = 150
+const TAP_LINGER = 1500
 // Sunlight from the right and a little above, so night falls across the left end of
 // the globe's visible top and its city lights show there
 const SUN = (() => {
@@ -123,8 +125,15 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     // Where each goose and landmark was last drawn, for finding the one under the pointer
     let placed = []
     let sites = []
-    // Landmarks whose names are showing: index → when clicked (ms)
+    // Where the pointer is over the panel (panel px), or null when it's away
+    let pointer = null
+    // Each landmark's name: index → how far it has faded in (0..1) and until when it
+    // stays (ms)
     const labels = new Map()
+    const labelOf = (i) => {
+      if (!labels.has(i)) labels.set(i, { shown: 0, until: -Infinity })
+      return labels.get(i)
+    }
     // The blue tones (for the stars), the Earth's colours, the geese's, the landmarks'
     const readColor = () => {
       const accent = readAccent() || '#87ceeb'
@@ -219,6 +228,20 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         honk(reply.goose, 'honk')
         reply = null
       }
+
+      // The landmark under the pointer (checked every frame, as the globe turns it away
+      // from a still pointer) shows its name; a goose in front of it hides it
+      if (pointer) {
+        const over = gooseAt(pointer.x, pointer.y) < 0 ? landmarkAt(pointer.x, pointer.y) : -1
+        if (over >= 0) {
+          const label = labelOf(over)
+          label.until = Math.max(label.until, now + LABEL_LINGER)
+        }
+      }
+      labels.forEach((label) => {
+        const on = now < label.until
+        label.shown += ((on ? 1 : 0) - label.shown) * ease(dt, on ? 0.06 : 0.12)
+      })
     }
 
     const draw = (now) => {
@@ -308,12 +331,12 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
         ctx.font = `500 ${Math.round(size)}px "JetBrains Mono", ${MONO}`
         ctx.fillText(g.word, g.fx + (u * g.cos + v * g.sin) * S, g.fy - (v * g.cos - u * g.sin) * S)
       }
-      // A clicked landmark's name, over its top, rising a little as it fades
+      // A hovered landmark's name, over its top, rising a little into place as it fades in
       for (const s of sites) {
-        const t = (now - (labels.get(s.i) ?? -Infinity)) / 1000
-        if (!(t >= 0 && t < LABEL_TIME)) continue
-        const lift = s.m.h * S * s.scale + S * (0.3 + 0.15 * t)
-        ctx.globalAlpha = Math.min(1, t / 0.1) * (1 - smoothstep(LABEL_TIME * 0.6, LABEL_TIME, t))
+        const shown = labels.get(s.i)?.shown ?? 0
+        if (shown < 0.01) continue
+        const lift = s.m.h * S * s.scale + S * (0.2 + 0.12 * shown)
+        ctx.globalAlpha = smoothstep(0, 1, shown)
         ctx.font = `500 ${Math.round(Math.max(10, S * 0.15))}px "JetBrains Mono", ${MONO}`
         ctx.fillText(s.m.name, s.bx + s.ux * lift, s.by + s.uy * lift)
       }
@@ -394,37 +417,50 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
     }
     // On the full-screen intro a click anywhere opens the site, so the globe waits until then
     const playable = () => !canvas.closest('.initial-load')
+    // A goose can be clicked; a landmark is part of the globe and turns with it
     const showCursor = (event) => {
       const [x, y] = toPanel(event)
       canvas.style.cursor = !playable() ? ''
-        : gooseAt(x, y) >= 0 || landmarkAt(x, y) >= 0 ? 'pointer'
-          : onGlobe(x, y) ? 'grab' : ''
+        : gooseAt(x, y) >= 0 ? 'pointer'
+          : landmarkAt(x, y) >= 0 || onGlobe(x, y) ? 'grab' : ''
+    }
+    const track = (event) => {
+      const [x, y] = toPanel(event)
+      pointer = playable() ? { x, y } : null
+    }
+    // The pointer has gone. After a tap on a touch screen the name it was on stays a while.
+    const onLeave = (event) => {
+      if (event.pointerType !== 'mouse' && pointer && playable()) {
+        const over = gooseAt(pointer.x, pointer.y) < 0 ? landmarkAt(pointer.x, pointer.y) : -1
+        if (over >= 0) labelOf(over).until = performance.now() + TAP_LINGER
+      }
+      pointer = null
     }
 
     const onPress = (event) => {
       if (press || event.button !== 0 || !playable()) return
+      track(event)
       const [x, y] = toPanel(event)
       const goose = gooseAt(x, y)
-      const landmark = goose < 0 ? landmarkAt(x, y) : -1
-      if (goose < 0 && landmark < 0 && !onGlobe(x, y)) return
+      if (goose < 0 && landmarkAt(x, y) < 0 && !onGlobe(x, y)) return
       event.preventDefault()
       canvas.setPointerCapture(event.pointerId)
-      // Pressing the globe catches it; pressing a goose or a landmark waits to see if
-      // it's a click or a drag
+      // Pressing the globe (or a landmark on it) catches it; pressing a goose waits to
+      // see if it's a click or a drag
       press = {
         id: event.pointerId,
         startX: event.clientX,
         lastX: event.clientX,
         lastT: event.timeStamp,
         goose,
-        landmark,
-        dragging: goose < 0 && landmark < 0,
+        dragging: goose < 0,
         // How fast the pointer moves the surface leftward, px per second
         speed: 0,
       }
       if (press.dragging) canvas.style.cursor = 'grabbing'
     }
     const onDrag = (event) => {
+      track(event)
       if (!press || event.pointerId !== press.id) {
         showCursor(event)
         return
@@ -457,11 +493,11 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
           const other = (press.goose + 1 + Math.floor(Math.random() * (geese - 1))) % geese
           reply = { goose: other, at: performance.now() + 380 }
         }
-      } else if (event.type === 'pointerup' && press.landmark >= 0) {
-        labels.set(press.landmark, performance.now())
       }
       press = null
-      showCursor(event)
+      // A lifted finger has left the screen
+      if (event.pointerType !== 'mouse') onLeave(event)
+      else showCursor(event)
     }
 
     const resizeObserver = new ResizeObserver(resize)
@@ -482,6 +518,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
       canvas.addEventListener('pointerup', onRelease)
       canvas.addEventListener('pointercancel', onRelease)
       canvas.addEventListener('lostpointercapture', onRelease)
+      canvas.addEventListener('pointerleave', onLeave)
       frame = requestAnimationFrame(tick)
     }
 
@@ -496,6 +533,7 @@ const AsciiGlobe = ({ fontSize = 6.5, lineHeight = 1.1, fps = 30, geese = 0, cla
       canvas.removeEventListener('pointerup', onRelease)
       canvas.removeEventListener('pointercancel', onRelease)
       canvas.removeEventListener('lostpointercapture', onRelease)
+      canvas.removeEventListener('pointerleave', onLeave)
     }
   }, [fontSize, lineHeight, fps, geese])
 
