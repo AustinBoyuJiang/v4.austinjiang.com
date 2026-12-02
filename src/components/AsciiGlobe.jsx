@@ -65,10 +65,14 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
 // How far to move toward a target in a step of dt seconds, for a time constant of tau
 const ease = (dt, tau) => 1 - Math.exp(-dt / tau)
 
+// Where the globe's turn starts on each page load: Hangzhou's Leifeng Pagoda just
+// behind the goose, as in the share image
+const START_SPIN = (132 * Math.PI) / 180
+
 // The globe's turn and the geese, kept outside the component so a re-mount picks
 // up where it left off. pace is the globe's speed in multiples of its usual one
 // (negative: the other way).
-const world = { spin: 0, pace: 1, geese: [] }
+const world = { spin: START_SPIN, pace: 1, geese: [] }
 const gooseState = (i) => {
   if (!world.geese[i]) {
     world.geese[i] = {
