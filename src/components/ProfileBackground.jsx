@@ -31,7 +31,7 @@ const ProfileBackground = ({ children, className = '', style = {} }) => {
                 <EffectBoundary>
                 <Suspense fallback={null}>
                 {backgroundType === 'robot' && <AsciiRobot clearOf=".profile-section .social-links" className={className} />}
-                {backgroundType === 'globe' && <AsciiGlobe geese={3} className={className} />}
+                {backgroundType === 'globe' && <AsciiGlobe geese={1} className={className} />}
                 {backgroundType === 'topography' && <AsciiTopography className={className} />}
                 </Suspense>
                 </EffectBoundary>
