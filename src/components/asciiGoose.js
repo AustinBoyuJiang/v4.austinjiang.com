@@ -10,12 +10,12 @@ const LIGHT = [-0.45, 0.6, 0.66]
 
 // Colours for the goose's parts; gooseCell returns an index into this list
 export const GOOSE_COLORS = [
-  '#c4c7cc', // head, neck and tail
+  '#d9dce0', // head, neck and tail
   '#ffffff', // chin strap, under-tail and eye
-  '#e2d3c1', // body
-  '#cbb59e', // wing
-  '#f3ebe0', // breast
-  '#d0d2d6', // beak, legs and feet
+  '#efe4d6', // body
+  '#dcc9b3', // wing
+  '#fbf6ef', // breast
+  '#e1e3e6', // beak, legs and feet
 ]
 const HEAD = 0
 const WHITE = 1
@@ -78,9 +78,9 @@ export const gooseCell = (u, v, pose) => {
   // Head: a bright eye, the white chin strap, the beak pointing ahead (open to honk)
   if (Math.abs(u - head[0] - 0.05) < 0.025 && Math.abs(v - head[1] - 0.035) < 0.03) return ['o', WHITE]
   const cheek = inEllipse(u, v, head[0] - 0.04, head[1] - 0.045, 0.09, 0.06)
-  if (cheek) return [rampChar(0.55 + 0.4 * shade(cheek[0], cheek[1])), WHITE]
+  if (cheek) return [rampChar(0.65 + 0.35 * shade(cheek[0], cheek[1])), WHITE]
   const h = inEllipse(u, v, head[0], head[1], 0.16, 0.12)
-  if (h) return [rampChar(0.5 + 0.5 * shade(h[0], h[1])), HEAD]
+  if (h) return [rampChar(0.56 + 0.4 * shade(h[0], h[1])), HEAD]
   const beakBase = head[0] + 0.12
   if (u > beakBase && u < beakBase + 0.2) {
     const k = (u - beakBase) / 0.2
@@ -97,7 +97,7 @@ export const gooseCell = (u, v, pose) => {
 
   // Neck: a round column
   const [neckDist] = toSegment(u, v, neckBase, neckTop)
-  if (neckDist < 0.09) return [rampChar(0.5 + 0.45 * shade(-(neckDist / 0.09) * 0.6, 0.3)), HEAD]
+  if (neckDist < 0.09) return [rampChar(0.56 + 0.36 * shade(-(neckDist / 0.09) * 0.6, 0.3)), HEAD]
 
   // The near wing, when raised: a blade from the shoulder, back and up, tapering to
   // feather tips
@@ -105,22 +105,22 @@ export const gooseCell = (u, v, pose) => {
     const root = [0.14, 0.8 + bob]
     const tip = [root[0] - Math.cos(wing) * 0.68, root[1] + Math.sin(wing) * 0.68]
     const [wingDist, along] = toSegment(u, v, root, tip)
-    if (wingDist < 0.11 * (1 - along) + 0.035) return [along > 0.72 ? '=' : rampChar(0.75 - 0.35 * along), WING]
+    if (wingDist < 0.11 * (1 - along) + 0.035) return [along > 0.72 ? '=' : rampChar(0.85 - 0.3 * along), WING]
   }
 
   // Tail, then the white patch under it
   const tail = inEllipse(u, v, -0.52, 0.72 + bob, 0.15, 0.08)
-  if (tail) return [rampChar(0.4 + 0.5 * shade(tail[0], tail[1])), HEAD]
+  if (tail) return [rampChar(0.5 + 0.45 * shade(tail[0], tail[1])), HEAD]
   const under = inEllipse(u, v, -0.33, 0.52 + bob, 0.16, 0.1)
-  if (under) return [rampChar(0.55 + 0.35 * shade(under[0], under[1])), WHITE]
+  if (under) return [rampChar(0.65 + 0.3 * shade(under[0], under[1])), WHITE]
 
   // Body, with the folded wing along its back a shade deeper and a pale breast in front
   const body = inEllipse(u, v, 0.02, 0.62 + bob, 0.5, 0.26)
   if (body) {
     const lit = shade(body[0], body[1])
     const folded = wing <= 0.08 && inEllipse(u, v, -0.08, 0.7 + bob, 0.36, 0.15)
-    if (folded) return [folded[1] > -0.2 && Math.abs(folded[1] - 0.1) < 0.12 ? '=' : rampChar(0.3 + 0.5 * lit), WING]
-    return [rampChar(0.3 + 0.6 * lit), body[0] > 0.45 ? BREAST : BODY]
+    if (folded) return [folded[1] > -0.2 && Math.abs(folded[1] - 0.1) < 0.12 ? '=' : rampChar(0.5 + 0.4 * lit), WING]
+    return [rampChar(0.52 + 0.42 * lit), body[0] > 0.45 ? BREAST : BODY]
   }
 
   // Legs and feet
